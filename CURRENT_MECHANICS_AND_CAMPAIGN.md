@@ -1,6 +1,6 @@
 # Barrow: Current Mechanics and Campaign Architecture
 
-This is a shareable snapshot of what the game currently does. Barrow combines a deterministic procedural adventure map, turn-based kingdom management, tactical combat, persistent hero progression, and a seeded multi-map campaign with a structured hero history, recurring cast, story threads, Chronicle, and reusable multi-stage quests. The campaign story is currently assembled from authored scenario templates and seeded narrative parts; it is not free-form AI-generated fiction yet.
+This is a shareable snapshot of what the game currently does. Barrow combines a deterministic procedural adventure map, turn-based kingdom management, tactical combat, persistent hero progression, and a seeded multi-map campaign with a structured hero history, recurring cast, story threads, Chronicle, and reusable multi-stage quests. The campaign story is assembled from authored scenario templates, seeded narrative parts, and a validated deterministic prose realizer; it is not free-form AI-generated fiction yet.
 
 ## One-page mental model
 
@@ -43,7 +43,7 @@ flowchart TD
   EVENTS --> VICTORY --> REWARD --> CARRY --> FACTS --> NEXT
   NEXT -- "yes" --> MAP
   NEXT -- "no" --> ENDING
-  ENDING -- "continue Chronicle" --> PACKET["Director v5 story packet<br/>append 3 persisted chapters"] --> MAP
+  ENDING -- "continue Chronicle" --> PACKET["Director v6 continuation catalogue<br/>select + persist a 3-map story packet"] --> REALIZE["Narrative Realizer v1<br/>persist branch-aware text only"] --> MAP
   ENDING -- "conclude" --> COMPLETE["Campaign complete<br/>score + name entry + local Hall of Fame"]
 ```
 
@@ -55,7 +55,7 @@ The important boundary is between scenario-local state and campaign state:
 
 ## Current campaign shape
 
-The default campaign contains five chapters, and the setup screen also offers six- and eight-chapter opening plans. Narrative Director v4 retains the seeded arc catalogue and per-chapter story-load budget, then maintains separate reactive families for the counterstroke, Cinder Dispatch, and threatened settlement. At any planned ending, Director v5 can instead append a deterministic three-chapter continuation from the current facts, open threads, recurring characters, relationships, and world state. The player may repeat that bounded extension after each new act or conclude and score the campaign. Every seeded, reactive, and continuation decision is persisted rather than recalculated during play.
+The default campaign contains five chapters, and the setup screen also offers six- and eight-chapter opening plans. Narrative Director v4 retains the seeded arc catalogue and per-chapter story-load budget, then maintains separate reactive families for the counterstroke, Cinder Dispatch, and threatened settlement. At any planned ending, Director v6 can select from a continuation catalogue and append a deterministic three-chapter arc from the current facts, open threads, recurring characters, factions, relationships, and world state. Narrative Realizer v1 then freezes a text-only presentation of all three chapters before the next map begins. The player may repeat that bounded extension after each new act or conclude and score the campaign. Every seeded, reactive, continuation, and prose decision is persisted rather than recalculated during play.
 
 ```mermaid
 flowchart LR
@@ -90,10 +90,15 @@ flowchart LR
   SETTLEMENTANSWER["Settlement outcome + patron trust<br/>muster militia, clear refugee road,<br/>or face the occupiers"]
   ENDING{"Planned ending"}
   CONCLUDE["Conclude campaign<br/>score + Hall of Fame"]
-  PACKET["Director v5 semantic packet<br/>source thread + required cast and facts<br/>allowed outcomes + tone + fallback text"]
+  PACKET["Director v6 semantic packet<br/>source thread + required cast, faction, and facts<br/>allowed outcomes + tone + fallback text"]
+  REALIZATION["Narrative Realizer v1<br/>fingerprinted descriptions + dialogue variants<br/>text has no mechanical authority"]
+  TEMPLATE{"State-selected continuation"}
   OATH["Continuation map 1<br/>Wayfarer's Oath<br/>trust or armed watch + protect passage"]
   VERDICT["Continuation map 2<br/>loyal warning or contained betrayal"]
   RECKONING["Continuation map 3<br/>break the Hollow Standard"]
+  COUNCIL["Continuation map 1<br/>Council of Banners<br/>recover two seals + choose compact or independence"]
+  RESPONSE["Continuation map 2<br/>allied-levy ambush or coercive host"]
+  BANNER["Continuation map 3<br/>raise a banner without masters"]
 
   C1 --> C2 --> C3 --> CHOICE
   CHOICE -- "Hunt their commander" --> HUNT --> GENERATED
@@ -122,7 +127,9 @@ flowchart LR
   SETTLEMENTANSWER --> LATER
   LATER --> ENDING
   ENDING -- "conclude" --> CONCLUDE
-  ENDING -- "continue +3" --> PACKET --> OATH --> VERDICT --> RECKONING --> ENDING
+  ENDING -- "continue +3" --> PACKET --> REALIZATION --> TEMPLATE
+  TEMPLATE -- "road mystery or alternating act" --> OATH --> VERDICT --> RECKONING --> ENDING
+  TEMPLATE -- "unsettled faction or alternating act" --> COUNCIL --> RESPONSE --> BANNER --> ENDING
 ```
 
 Chapter 3 depends on the selected base class:
@@ -146,7 +153,14 @@ Director v4 expands the first counterstroke follow-up into three independent rea
 
 Selection happens only at a chapter boundary after the completed chapter has updated both the fact ledger and bounded narrative state. It only targets an unplayed chapter with one point of spare story capacity and is then saved permanently. Resolving one family does not discard unresolved candidates from other families. If the relationship requirement fails or no future capacity remains, the director records the family as ineligible or unplaced rather than silently rerolling or overloading a chapter. Director v3 saves retain only their original two counterstroke candidates and never acquire v4 material midway through a run.
 
-Director v5 adds a second boundary at a planned ending. Choosing **Continue the Chronicle** creates exactly three chapters with a seed derived from the original campaign and the continuation number. A validated semantic story packet freezes the source thread, recurring and guest characters, source facts, allowed fact keys and outcomes, required objective families, tone, and authored fallback dialogue before the first new map launches. The first implemented packet is **The Wayfarer's Oath**: the player trusts a stranger or keeps them under guard, clears an ambushed passage, receives a loyal warning or contains a betrayal on the following map, and breaks the resulting Hollow Standard in the third. Each packet owns a separate fact namespace, so another three-chapter act can be appended without changing or colliding with earlier history. This is deterministic story generation; a future LLM may realize packet prose, but cannot alter mechanics or durable facts.
+Director v6 adds a second boundary at a planned ending. Choosing **Continue the Chronicle** creates exactly three chapters with a seed derived from the original campaign and the continuation number. A validated semantic story packet freezes the template, source thread, recurring and guest characters, faction snapshot, source facts, allowed fact keys and outcomes, required objective families, tone, and authored fallback dialogue before the first new map launches. The catalogue currently contains two mechanically distinct arcs:
+
+- **The Wayfarer's Oath** asks the player to trust a stranger or keep them under guard, clear an ambushed passage, receive a loyal warning or contain a betrayal on the next map, and break the Hollow Standard on the third.
+- **The Banner Compact** asks the player to recover two separated council seals and choose a compact or independent command. That decision produces either an allied-levy ambush or a coercive host on the next map, changes the faction's persisted standing and relationship, and culminates in raising a banner without masters.
+
+The first continuation is weighted from world state: unresolved road mysteries favor the Wayfarer, while unsettled locations, faction presence, and patron trust favor the council. Later extensions avoid immediately repeating the previous template. Each packet owns a separate fact namespace, so another three-chapter act can be appended without changing or colliding with earlier history. This is deterministic story generation; a future LLM may replace the deterministic prose provider, but cannot alter mechanics or durable facts.
+
+Narrative Realizer v1 now implements that presentation boundary without an external model. Each validated packet produces a separate persisted realization containing three chapter descriptions, victory messages, and text variants for briefings, decisions, and completions. Variants may require only fact keys and outcomes explicitly owned by the packet; the runtime selects the most specific satisfied branch and always retains a default. A stable fingerprint invalidates prose if its source packet changes, and validation rejects missing chapters, stale fingerprints, unusable text, duplicate variants, or requirements that invent a mechanical outcome. Missing or invalid realizations are rebuilt by the deterministic Chronicle Weaver. This means a later local or hosted language model can replace the prose provider through the same contract while objectives, choices, rewards, facts, and fallback dialogue remain authoritative and playable.
 
 ## Kingdom economy and town upgrades
 
@@ -211,9 +225,9 @@ flowchart LR
   GAME --> UI
 
   subgraph CAMPAIGN["Cross-map state"]
-    PLAN["Campaign plan<br/>seeded arcs + resolved reactive acts<br/>validated continuation packets"]
+    PLAN["Campaign plan<br/>seeded arcs + resolved reactive acts<br/>validated packets + text realizations"]
     HERO["Persistent hero"]
-    FACTS["Narrative state<br/>background, cast, threats, threads, facts"]
+    FACTS["Narrative state<br/>background, cast, factions, threats, threads, facts"]
     SUMMARIES["Completed chapter summaries"]
     LEDGER["Campaign statistics<br/>wins, casualties, weighted power, salvage"]
   end
@@ -228,7 +242,7 @@ flowchart LR
   BUILDER --> DEF
   BUILDER --> GAME
 
-  SNAPSHOT["Save envelope v10<br/>campaign state + directed arc plan + reactive families<br/>story packets + narrative memory + battle ledger + current chapter snapshot"]
+  SNAPSHOT["Save envelope v12<br/>campaign state + directed arc plan + reactive families<br/>story packets + text realizations + narrative memory + current chapter snapshot"]
   PLAN --> SNAPSHOT
   HERO --> SNAPSHOT
   FACTS --> SNAPSHOT
@@ -250,9 +264,9 @@ Saving is deliberately skipped during combat and asynchronous AI turns. Those ar
 | Player choice changes the following chapter | Implemented |
 | Persistent facts alter later dialogue | Implemented |
 | Seeded regions, NPCs, enemies, titles, hunt quests, and siege quests | Implemented |
-| Arbitrarily long finite plan at the planner/API level | Supported, with repeated hunt/siege structure |
+| Arbitrarily long finite plan at the planner/API level | Supported through repeatable three-map catalogue acts over generated hunt/siege maps |
 | Seeded hero background, patron, rival, threat, and Chronicle | Implemented |
-| Generated dialogue outside authored templates | Not implemented |
+| Generated dialogue outside fixed scenario templates | Implemented for continuation packets through the deterministic Chronicle Weaver |
 | Recurring cast and relationship state across maps | Implemented |
 | Reusable multi-stage recover-and-return quest | Implemented |
 | Reusable multi-clue investigate-and-conclude quest | Implemented |
@@ -263,8 +277,10 @@ Saving is deliberately skipped during combat and asynchronous AI turns. Those ar
 | Completed optional objectives affecting a later map | Implemented |
 | Defend-or-abandon quest grammar | Implemented |
 | Quest grammar for protected passage and betrayal structures | Implemented in the Wayfarer's Oath continuation |
+| Quest grammar for council assembly and faction response | Implemented in the Banner Compact continuation |
 | Campaign extension after the original plan | Implemented as repeatable deterministic three-chapter acts |
-| Validated semantic packet for generated prose | Implemented with authored fallback dialogue |
+| Validated semantic packet catalogue for generated prose | Implemented for two templates with authored fallback dialogue |
+| Persisted, validated, branch-aware prose realization | Implemented with packet fingerprints and deterministic fallback regeneration |
 | LLM-backed narrative generation | Not implemented |
 | Multiplayer campaign synchronization | Intentionally out of scope |
 
@@ -275,34 +291,37 @@ flowchart LR
   CURRENT["Current deterministic campaign core<br/>hero origin, recurring cast, threat, Chronicle"]
   QUESTSV1["Quest grammar v1<br/>optional recover, return, persistent consequence"]
   QUESTSV2["Quest grammar v2<br/>multiple clues, interpretation choice, later consequence"]
-  WORLD["Expanded world simulation<br/>factions, locations, resources, relationships"]
+  WORLD["World simulation<br/>factions, locations, threats, relationships"]
   QUESTS["Expand quest grammar<br/>escort, defend, betray"]
   STORY["Narrative Director v1<br/>persisted semantic beat schedule"]
   STORYV2["Narrative Director v2<br/>arc catalogue + seeded selection<br/>chapter pacing budget"]
   STORYV3["Narrative Director v3<br/>first fact-driven counterstroke act<br/>persisted boundary selection"]
   STORYV4["Narrative Director v4<br/>counterstroke, Cinder, and settlement families<br/>world-state + relationship selection"]
   STORYV5["Narrative Director v5<br/>bounded continuation packets<br/>protected passage + betrayal"]
-  STORYV5PLUS["Expand continuation catalogue<br/>faction responses + more quest families"]
-  TEXT["Optional text generator<br/>realize validated story beats as prose"]
+  STORYV6["Narrative Director v6<br/>state-selected continuation catalogue<br/>faction response + council quest"]
+  STORYV6PLUS["Expand continuation catalogue<br/>more factions + quest families"]
+  REALIZER["Narrative Realizer v1<br/>persisted branch-aware prose<br/>packet fingerprint + safe fallback"]
+  TEXT["Optional model adapter<br/>replace prose provider only"]
 
   CURRENT --> QUESTSV1 --> QUESTSV2 --> STORY
-  CURRENT -.-> WORLD
+  CURRENT --> WORLD
   STORY -.-> QUESTS
   STORY --> STORYV2
-  WORLD -.-> STORYV4
+  WORLD --> STORYV4
   QUESTS -.-> STORYV4
   STORYV2 --> STORYV3
   STORYV3 --> STORYV4
   STORYV4 --> STORYV5
-  STORYV5 -.-> STORYV5PLUS
-  STORYV4 --> TEXT
-  STORYV5 --> TEXT
+  STORYV5 --> STORYV6
+  STORYV6 -.-> STORYV6PLUS
+  STORYV6 --> REALIZER
+  REALIZER -.-> TEXT
 
   classDef future stroke-dasharray: 6 4,fill:#24202d,stroke:#a98cc8,color:#ffffff;
-  class WORLD,QUESTS,STORYV5PLUS,TEXT future;
+  class QUESTS,STORYV6PLUS,TEXT future;
 ```
 
-The safest direction is to keep the campaign director deterministic and structured, then use generated prose only as a presentation layer over validated facts, objectives, characters, and rewards. That preserves reproducibility, save compatibility, and mechanical playability even if richer text generation is added later.
+The campaign director remains deterministic and structured, while generated prose is now isolated as a presentation layer over validated facts, objectives, characters, and rewards. The built-in provider is local and deterministic. A future model adapter can submit the same text-only realization contract and fall back safely if its output is missing, stale, or invalid, preserving reproducibility, save compatibility, and mechanical playability.
 
 ## Sharing this document
 
